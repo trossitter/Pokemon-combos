@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container">
+    <form action="{{ url_for('team.get_counter_team') }}" method="POST" class="team-form">
+        <h2>Enter Opponent's Team</h2>
+        <p class="form-hint">Enter 1-6 Pokemon names - start typing to search!</p>
+
+        {% if error %}
+        <div class="error-message">
+            {{ error }}
+        </div>
+        {% endif %}
+
+        <div class="pokemon-inputs">
+            {% for i in range(1, 7) %}
+            <div class="input-group">
+                <label for="pokemon{{ i }}">Pokemon {{ i }}</label>
+                <div class="autocomplete-wrapper">
+                    <input
+                        type="text"
+                        id="pokemon{{ i }}"
+                        name="pokemon{{ i }}"
+                        placeholder="Start typing..."
+                        autocomplete="off"
+                        class="pokemon-input"
+                        value="{{ pokemon_names[i-1] if pokemon_names and i <= pokemon_names|length else '' }}"
+                    >
+                    <div class="autocomplete-dropdown" id="dropdown{{ i }}"></div>
+                    <div class="selected-preview" id="preview{{ i }}"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <button type="submit" class="submit-btn">Find Counter Team</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const inputs = document.querySelectorAll('.pokemon-input');
+    let activeDropdown = null;
+    let selectedIndex = -1;
+    let currentMatches = [];
+
+    // Debounce function
+    function debounce(func, wait) {
+        let timeout;
+        return function(...args) {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => func.apply(this, args), wait);
+        };
+    }
+
+    // Create dropdown item HTML
+    function createDropdownItem(pokemon, index, isSelected) {
+        return `
+            <div class="dropdown-item ${isSelected ? 'selected' : ''}" data-name="${pokemon.name}" data-index="${index}">
+                <img src="${pokemon.sprite}" alt="${pokemon.name}" class="dropdown-sprite">
+                <span class="dropdown-name">${pokemon.name}</span>
+                <span class="dropdown-id">#${pokemon.id}</span>
+            </div>
+        `;
+    }
+
+    // Show preview of selected Pokemon
+    function showPreview(input, pokemon) {
+        const previewId = input.id.replace('pokemon', 'preview');
+        const preview = document.getElementById(previewId);
+        if (pokemon && pokemon.sprite) {
+            preview.innerHTML = `<img src="${pokemon.sprite}" alt="${pokemon.name}">`;
+            preview.classList.add('visible');
+        } else {
+            preview.innerHTML = '';
+            preview.classList.remove('visible');
+        }
+    }
+
+    // Fetch and show suggestions
+    async function showSuggestions(input, query) {
+        const dropdownId = input.id.replace('pokemon', 'dropdown');
+        const dropdown = document.getElementById(dropdownId);
+
+        if (query.length < 1) {
+            dropdown.classList.remove('visible');
+            currentMatches = [];
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/pokemon-names?q=${encodeURIComponent(query)}`);
+            const matches = await response.json();
+            currentMatches = matches;
+            selectedIndex = -1;
+
+            if (matches.length === 0) {
+                dropdown.innerHTML = '<div class="dropdown-empty">No Pokemon found</div>';
+            } else {
+                dropdown.innerHTML = matches.map((p, i) => createDropdownItem(p, i, false)).join('');
+            }
+
+            dropdown.classList.add('visible');
+            activeDropdown = dropdown;
+
+            // Add click handlers to items
+            dropdown.querySelectorAll('.dropdown-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    selectPokemon(input, item.dataset.name);
+                });
+                item.addEventListener('mouseenter', () => {
+                    selectedIndex = parseInt(item.dataset.index);
+                    updateSelection(dropdown);
+                });
+            });
+
+        } catch (error) {
+            console.error('Error fetching Pokemon:', error);
+        }
+    }
+
+    // Select a Pokemon
+    function selectPokemon(input, name) {
+        input.value = name;
+        const dropdownId = input.id.replace('pokemon', 'dropdown');
+        const dropdown = document.getElementById(dropdownId);
+        dropdown.classList.remove('visible');
+
+        // Show preview
+        const pokemon = currentMatches.find(p => p.name === name);
+        showPreview(input, pokemon);
+
+        // Move to next input
+        const nextInput = input.closest('.input-group').nextElementSibling?.querySelector('.pokemon-input');
+        if (nextInput) {
+            nextInput.focus();
+        }
+    }
+
+    // Update selection highlighting
+    function updateSelection(dropdown) {
+        dropdown.querySelectorAll('.dropdown-item').forEach((item, i) => {
+            item.classList.toggle('selected', i === selectedIndex);
+        });
+    }
+
+    // Handle keyboard navigation
+    function handleKeydown(e, input) {
+        const dropdownId = input.id.replace('pokemon', 'dropdown');
+        const dropdown = document.getElementById(dropdownId);
+
+        if (!dropdown.classList.contains('visible')) return;
+
+        switch(e.key) {
+            case 'ArrowDown':
+                e.preventDefault();
+                selectedIndex = Math.min(selectedIndex + 1, currentMatches.length - 1);
+                updateSelection(dropdown);
+                break;
+            case 'ArrowUp':
+                e.preventDefault();
+                selectedIndex = Math.max(selectedIndex - 1, 0);
+                updateSelection(dropdown);
+                break;
+            case 'Enter':
+                e.preventDefault();
+                if (selectedIndex >= 0 && currentMatches[selectedIndex]) {
+                    selectPokemon(input, currentMatches[selectedIndex].name);
+                }
+                break;
+            case 'Escape':
+                dropdown.classList.remove('visible');
+                break;
+            case 'Tab':
+                if (selectedIndex >= 0 && currentMatches[selectedIndex]) {
+                    selectPokemon(input, currentMatches[selectedIndex].name);
+                }
+                dropdown.classList.remove('visible');
+                break;
+        }
+    }
+
+    // Initialize inputs
+    inputs.forEach(input => {
+        const debouncedSearch = debounce((query) => showSuggestions(input, query), 150);
+
+        input.addEventListener('input', (e) => {
+            debouncedSearch(e.target.value.toLowerCase());
+        });
+
+        input.addEventListener('keydown', (e) => handleKeydown(e, input));
+
+        input.addEventListener('focus', () => {
+            if (input.value.length >= 1) {
+                showSuggestions(input, input.value.toLowerCase());
+            }
+        });
+
+        // Check for existing value and show preview
+        if (input.value) {
+            fetch(`/api/pokemon-names?q=${encodeURIComponent(input.value)}`)
+                .then(r => r.json())
+                .then(matches => {
+                    const pokemon = matches.find(p => p.name === input.value.toLowerCase());
+                    if (pokemon) showPreview(input, pokemon);
+                });
+        }
+    });
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.autocomplete-wrapper')) {
+            document.querySelectorAll('.autocomplete-dropdown').forEach(d => {
+                d.classList.remove('visible');
+            });
+        }
+    });
+})();
+</script>
+{% endblock %}

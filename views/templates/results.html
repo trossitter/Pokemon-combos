@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+
+{% block title %}Counter Team Results - Pokemon Counter Team Builder{% endblock %}
+
+{% block content %}
+<div class="container">
+    <a href="{{ url_for('team.index') }}" class="back-link">&larr; Build Another Team</a>
+
+    <!-- Opponent Team Section -->
+    <section class="team-section opponent-section">
+        <h2>Opponent's Team</h2>
+        <div class="pokemon-grid">
+            {% for pokemon in opponent_team %}
+            <div class="pokemon-card opponent">
+                <div class="card-header">
+                    <img src="{{ pokemon.sprite }}" alt="{{ pokemon.name }}" class="pokemon-sprite">
+                    {% if pokemon.cry %}
+                    <button class="cry-btn" onclick="playCry('{{ pokemon.cry }}')" title="Play cry">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                        </svg>
+                    </button>
+                    {% endif %}
+                </div>
+                <h3 class="pokemon-name">{{ pokemon.name | capitalize }}</h3>
+                <div class="pokemon-types">
+                    {% for type in pokemon.types %}
+                    <span class="type-badge type-{{ type }}">{{ type }}</span>
+                    {% endfor %}
+                </div>
+
+                {% if pokemon.evolution_chain and pokemon.evolution_chain|length > 1 %}
+                <div class="evolution-chain">
+                    <span class="evo-label">Evolution Line:</span>
+                    <div class="evo-sprites">
+                        {% for evo in pokemon.evolution_chain %}
+                        <div class="evo-pokemon {{ 'current' if evo.name == pokemon.name else '' }}">
+                            <img src="{{ evo.sprite }}" alt="{{ evo.name }}" title="{{ evo.name | capitalize }}">
+                            <span class="evo-name">{{ evo.name | capitalize }}</span>
+                        </div>
+                        {% if not loop.last %}
+                        <span class="evo-arrow">&rarr;</span>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <!-- Counter Team Section -->
+    <section class="team-section counter-section">
+        <h2>Your Counter Team</h2>
+
+        <div class="coverage-summary">
+            <div class="coverage-stat">
+                <span class="stat-value">{{ "%.0f"|format(coverage.coverage_percentage) }}%</span>
+                <span class="stat-label">Type Coverage</span>
+            </div>
+            <div class="coverage-types">
+                <strong>Team Types:</strong>
+                {% for type in coverage.team_types %}
+                <span class="type-badge type-{{ type }}">{{ type }}</span>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="pokemon-grid">
+            {% for suggestion in counter_team %}
+            <div class="pokemon-card counter">
+                <div class="card-header">
+                    <img src="{{ suggestion.pokemon.sprite }}" alt="{{ suggestion.pokemon.name }}" class="pokemon-sprite">
+                    {% if suggestion.pokemon.cry %}
+                    <button class="cry-btn" onclick="playCry('{{ suggestion.pokemon.cry }}')" title="Play cry">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                        </svg>
+                    </button>
+                    {% endif %}
+                </div>
+                <h3 class="pokemon-name">{{ suggestion.pokemon.name | capitalize }}</h3>
+                <div class="pokemon-types">
+                    {% for type in suggestion.pokemon.types %}
+                    <span class="type-badge type-{{ type }}">{{ type }}</span>
+                    {% endfor %}
+                </div>
+                <div class="pokemon-stats">
+                    <div class="stat-row">
+                        <span>HP:</span>
+                        <span>{{ suggestion.pokemon.stats.hp }}</span>
+                    </div>
+                    <div class="stat-row">
+                        <span>Atk:</span>
+                        <span>{{ suggestion.pokemon.stats.attack }}</span>
+                    </div>
+                    <div class="stat-row">
+                        <span>Def:</span>
+                        <span>{{ suggestion.pokemon.stats.defense }}</span>
+                    </div>
+                    <div class="stat-row">
+                        <span>Spd:</span>
+                        <span>{{ suggestion.pokemon.stats.speed }}</span>
+                    </div>
+                </div>
+                <div class="counter-reasoning">
+                    <strong>Counters:</strong>
+                    {% for name in suggestion.counters_pokemon %}
+                    <span class="countered-name">{{ name | capitalize }}</span>{% if not loop.last %}, {% endif %}
+                    {% endfor %}
+                </div>
+
+                {% if suggestion.pokemon.evolution_chain and suggestion.pokemon.evolution_chain|length > 1 %}
+                <div class="evolution-chain">
+                    <span class="evo-label">Evolution Line:</span>
+                    <div class="evo-sprites">
+                        {% for evo in suggestion.pokemon.evolution_chain %}
+                        <div class="evo-pokemon {{ 'current' if evo.name == suggestion.pokemon.name else '' }}">
+                            <img src="{{ evo.sprite }}" alt="{{ evo.name }}" title="{{ evo.name | capitalize }}">
+                            <span class="evo-name">{{ evo.name | capitalize }}</span>
+                        </div>
+                        {% if not loop.last %}
+                        <span class="evo-arrow">&rarr;</span>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    {% if coverage.uncovered_opponents %}
+    <section class="warnings">
+        <h3>Warning: Limited Coverage</h3>
+        <p>The following opponent Pokemon have limited type-based counters:</p>
+        <ul>
+            {% for name in coverage.uncovered_opponents %}
+            <li>{{ name | capitalize }}</li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endif %}
+</div>
+
+<!-- Hidden audio element for cries -->
+<audio id="cryPlayer" preload="none"></audio>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const cryPlayer = document.getElementById('cryPlayer');
+    let isPlaying = false;
+
+    function playCry(url) {
+        if (isPlaying) {
+            cryPlayer.pause();
+            cryPlayer.currentTime = 0;
+        }
+
+        cryPlayer.src = url;
+        cryPlayer.volume = 0.5;
+        isPlaying = true;
+
+        cryPlayer.play().catch(err => {
+            console.error('Error playing cry:', err);
+        });
+
+        cryPlayer.onended = () => {
+            isPlaying = false;
+        };
+    }
+
+    // Add click animation to cry buttons
+    document.querySelectorAll('.cry-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            this.classList.add('playing');
+            setTimeout(() => this.classList.remove('playing'), 300);
+        });
+    });
+</script>
+{% endblock %}
